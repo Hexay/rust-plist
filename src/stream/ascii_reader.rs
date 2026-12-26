@@ -114,10 +114,10 @@ impl<R: Read> AsciiReader<R> {
         let string_literal =
             String::from_utf8(acc).map_err(|_e| self.error(ErrorKind::InvalidUtf8AsciiStream))?;
 
-        // Not ideal but does the trick for now
+        // Not ideal but does the trick for now. Text such as `0940` or `0x10` would change.
         match Integer::from_str(&string_literal) {
-            Ok(i) => Ok(Some(Event::Integer(i))),
-            Err(_) => Ok(Some(Event::String(string_literal.into()))),
+            Ok(i) if i.to_string() == string_literal => Ok(Some(Event::Integer(i))),
+            _ => Ok(Some(Event::String(string_literal.into()))),
         }
     }
 
@@ -668,6 +668,26 @@ mod tests {
             String("g".into()),
             String("h".into()),
             EndCollection,
+            EndCollection,
+        ];
+
+        assert_eq!(events, comparison);
+    }
+
+    #[test]
+    fn unquoted_numbers_with_another_form_stay_strings() {
+        let plist = b"(0940, 0x10, +5, 0, -7, 940)";
+        let streaming_parser = AsciiReader::new(&plist[..]);
+        let events: Vec<OwnedEvent> = streaming_parser.map(|e| e.unwrap()).collect();
+
+        let comparison = &[
+            StartArray(None),
+            String("0940".into()),
+            String("0x10".into()),
+            String("+5".into()),
+            Integer(0.into()),
+            Integer((-7).into()),
+            Integer(940.into()),
             EndCollection,
         ];
 
